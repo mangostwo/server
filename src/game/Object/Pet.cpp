@@ -435,10 +435,7 @@ void Pet::Unsummon(PetSaveMode mode, Unit* owner /*= NULL*/)
         switch (getPetType())
         {
             case MINI_PET:
-                if (p_owner)
-                {
-                    p_owner->SetMiniPet(NULL);
-                }
+                owner->SetMiniPet(NULL);
                 break;
             case PROTECTOR_PET:
             case GUARDIAN_PET:
