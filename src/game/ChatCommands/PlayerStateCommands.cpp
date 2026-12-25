@@ -407,6 +407,12 @@ bool ChatHandler::HandleExploreCheatCommand(char* args)
         return false;
     }
 
+    // check online security
+    if (HasLowerSecurity(chr))
+    {
+        return false;
+    }
+
     if (flag != 0)
     {
         PSendSysMessage(LANG_YOU_SET_EXPLORE_ALL, GetNameLink(chr).c_str());
@@ -428,11 +434,11 @@ bool ChatHandler::HandleExploreCheatCommand(char* args)
     {
         if (flag != 0)
         {
-            m_session->GetPlayer()->SetFlag(PLAYER_EXPLORED_ZONES_1 + i, 0xFFFFFFFF);
+            chr->SetFlag(PLAYER_EXPLORED_ZONES_1 + i, 0xFFFFFFFF);
         }
         else
         {
-            m_session->GetPlayer()->SetFlag(PLAYER_EXPLORED_ZONES_1 + i, 0);
+            chr->RemoveFlag(PLAYER_EXPLORED_ZONES_1 + i, 0xFFFFFFFF);
         }
     }
 

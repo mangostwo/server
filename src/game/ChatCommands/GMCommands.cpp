@@ -120,7 +120,7 @@ bool ChatHandler::HandlePInfoCommand(char* args)
 
         if (GetAccessLevel() >= security)
         {
-            if (security == SEC_ADMINISTRATOR)
+            if (GetAccessLevel() >= SEC_ADMINISTRATOR)
             {
                 email = fields[2].GetCppString();
             }
@@ -214,10 +214,10 @@ bool ChatHandler::HandleWaterwalkCommand(char* args)
         player->SetWaterWalk(false); // OFF
     }
 
-    PSendSysMessage(LANG_YOU_SET_WATERWALK, args, GetNameLink(player).c_str());
+    PSendSysMessage(LANG_YOU_SET_WATERWALK, value ? "on" : "off", GetNameLink(player).c_str());
     if (needReportToTarget(player))
     {
-        ChatHandler(player).PSendSysMessage(LANG_YOUR_WATERWALK_SET, args, GetNameLink().c_str());
+        ChatHandler(player).PSendSysMessage(LANG_YOUR_WATERWALK_SET, value ? "on" : "off", GetNameLink().c_str());
     }
     return true;
 }
@@ -343,7 +343,7 @@ bool ChatHandler::HandleGMFlyCommand(char* args)
     // GM fly wil be achieved with the swimming moveflag
     // Warning : Still buggy when Jump
     target->SetCanFly(value);
-    PSendSysMessage(LANG_COMMAND_FLYMODE_STATUS, GetNameLink(target).c_str(), args);
+    PSendSysMessage(LANG_COMMAND_FLYMODE_STATUS, GetNameLink(target).c_str(), value ? "on" : "off");
     return true;
 }
 
@@ -490,6 +490,7 @@ bool ChatHandler::HandleChangeWeatherCommand(char* args)
     {
         SendSysMessage(LANG_NO_WEATHER);
         SetSentErrorMessage(true);
+        return false;
     }
     player->GetMap()->SetWeather(zoneId, (WeatherType)type, grade, false);
 

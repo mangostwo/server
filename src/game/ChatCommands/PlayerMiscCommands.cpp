@@ -302,8 +302,9 @@ bool ChatHandler::HandleResetSpellsCommand(char* args)
 bool ChatHandler::HandleResetTalentsCommand(char* args)
 {
     Player* target;
+    ObjectGuid target_guid;
     std::string target_name;
-    if (!ExtractPlayerTarget(&args, &target, NULL, &target_name))
+    if (!ExtractPlayerTarget(&args, &target, &target_guid, &target_name))
     {
         // Try reset talents as Hunter Pet
         Creature* creature = getSelectedCreature();
@@ -345,6 +346,15 @@ bool ChatHandler::HandleResetTalentsCommand(char* args)
         {
             target->SendTalentsInfoData(true);
         }
+        return true;
+    }
+
+    if (target_guid)
+    {
+        uint32 at_flags = AT_LOGIN_RESET_TALENTS | AT_LOGIN_RESET_PET_TALENTS;
+        CharacterDatabase.PExecute("UPDATE `characters` SET `at_login` = `at_login` | '%u' WHERE `guid` = '%u'", at_flags, target_guid.GetCounter());
+        std::string nameLink = playerLink(target_name);
+        PSendSysMessage(LANG_RESET_TALENTS_OFFLINE, nameLink.c_str());
         return true;
     }
 
