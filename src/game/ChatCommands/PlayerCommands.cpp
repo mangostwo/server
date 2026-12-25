@@ -40,6 +40,7 @@
 #include "Common/Locales.h"
 #include "Chat.h"
 #include "ObjectMgr.h"
+#include "PlayerRegistry.h"
 #include "World.h"
 #include "AccountMgr.h"
 #include "SQLStorages.h"
@@ -121,7 +122,18 @@ bool ChatHandler::HandleCharacterEraseCommand(char* args)
     if (target)
     {
         account_id = target->GetSession()->GetAccountId();
-        target->GetSession()->KickPlayer();
+
+        // the command still needs the player who typed it
+        if (m_session && m_session->GetPlayer() == target)
+        {
+            SendSysMessage("You cannot erase the character you are playing.");
+            SetSentErrorMessage(true);
+            return false;
+        }
+
+        // log the player out now and without saving: a save after the
+        // deletion would write the character back
+        sPlayerRegistry.Kick(target_guid);
     }
     else
     {

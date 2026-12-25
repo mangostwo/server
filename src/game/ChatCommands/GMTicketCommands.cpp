@@ -381,18 +381,18 @@ bool ChatHandler::HandleTicketOnlineListCommand(char* args)
  */
 bool ChatHandler::HandleTicketMeAcceptCommand(char* args)
 {
-    char* px = ExtractLiteralArg(&args);
-    if (!px)
-    {
-        PSendSysMessage(LANG_COMMAND_TICKET_ACCEPT_STATE, m_session->GetPlayer()->isAcceptTickets() ? "on" : "off");
-        return true;
-    }
-
     if (!m_session)
     {
         SendSysMessage(LANG_PLAYER_NOT_FOUND);
         SetSentErrorMessage(true);
         return false;
+    }
+
+    char* px = ExtractLiteralArg(&args);
+    if (!px)
+    {
+        PSendSysMessage(LANG_COMMAND_TICKET_ACCEPT_STATE, m_session->GetPlayer()->isAcceptTickets() ? "on" : "off");
+        return true;
     }
 
     // ticket on
@@ -660,19 +660,20 @@ bool ChatHandler::HandleTickerSurveyClose(char* args)
         }
     }
 
-    sObjectMgr.GetPlayerNameByGUID(target_guid, target_name);
-    uint32 ticketId = ticket->GetId();
-    ticket->CloseWithSurvey();
-
-    //This needs to be before we delete the ticket
-    Player* pPlayer = sObjectMgr.GetPlayer(ticket->GetPlayerGuid());
+    sObjectMgr.GetPlayerNameByGUID(ticket->GetPlayerGuid(), target_name);
 
     //For now we can't close tickets for offline players, TODO
-    if (!pPlayer)
+    if (!sObjectMgr.GetPlayer(ticket->GetPlayerGuid()))
     {
         SendSysMessage(LANG_COMMAND_TICKET_CANT_CLOSE);
+        SetSentErrorMessage(true);
         return false;
     }
+
+    uint32 ticketId = ticket->GetId();
+
+    //This needs to be before we delete the ticket
+    ticket->CloseWithSurvey();
 
     //This logic feels misplaced, but you can't have it in GMTicket?
     sTicketMgr.Delete(ticket->GetPlayerGuid());
