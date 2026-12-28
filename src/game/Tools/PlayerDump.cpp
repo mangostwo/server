@@ -94,6 +94,9 @@ static DumpTable dumpTables[] =
     { "character_homebind",               DTT_CHAR_TABLE },
     { "character_inventory",              DTT_INVENTORY  }, // -> item guids
     { "character_queststatus",            DTT_CHAR_TABLE },
+    { "character_queststatus_daily",      DTT_CHAR_TABLE },
+    { "character_queststatus_monthly",    DTT_CHAR_TABLE },
+    { "character_queststatus_weekly",     DTT_CHAR_TABLE },
     { "character_pet",                    DTT_PET        }, // -> pet number
     { "character_pet_declinedname",       DTT_PET_DECL   }, //                  <- pet number
     { "character_reputation",             DTT_CHAR_TABLE },
@@ -101,7 +104,7 @@ static DumpTable dumpTables[] =
     { "character_spell",                  DTT_CHAR_TABLE },
     { "character_spell_cooldown",         DTT_CHAR_TABLE },
     { "character_talent",                 DTT_CHAR_TABLE },
-    { "character_ticket",                 DTT_CHAR_TABLE },
+    { "character_ticket",                 DTT_TICKET     },
     { "mail",                             DTT_MAIL       }, // -> mail guids
     { "mail_items",                       DTT_MAIL_ITEM  }, // -> item guids    <- mail guids
     { "pet_aura",                         DTT_PET_TABLE  }, //                  <- pet number
@@ -170,40 +173,60 @@ std::string gettoknth(std::string& str, int n)
  * @param e Output: end position
  * @return true if value found
  *
- * Parses VALUES ('val1', 'val2', ...) to locate specific fields.
+ * Parses VALUES ('val1', NULL, 'val2', ...) to locate specific fields. The range of a
+ * quoted value is the text between its quotes; the range of an unquoted one (NULL) is
+ * the word itself, so the character before the range tells them apart.
  */
 bool findnth(std::string& str, int n, std::string::size_type& s, std::string::size_type& e)
 {
-    s = str.find("VALUES ('") + 9;
-    if (s == std::string::npos)
+    static char const valuesStart[] = ") VALUES (";
+
+    std::string::size_type pos = str.find(valuesStart);
+    if (pos == std::string::npos)
     {
         return false;
     }
+    pos += sizeof(valuesStart) - 1;
 
-    do
+    for (int i = 1; ; ++i)
     {
-        e = str.find("'", s);
-        if (e == std::string::npos)
+        std::string::size_type next;                        // position after the value
+
+        if (pos < str.size() && str[pos] == '\'')
+        {
+            s = pos + 1;
+            for (e = s; e < str.size() && str[e] != '\''; ++e)
+            {
+                if (str[e] == '\\')                         // skip the escaped character
+                {
+                    ++e;
+                }
+            }
+            next = e + 1;
+        }
+        else
+        {
+            s = pos;
+            e = str.find_first_of(",)", s);
+            next = e;
+        }
+
+        if (e >= str.size())                                // unterminated, covers npos
         {
             return false;
         }
-    }
-    while (str[e - 1] == '\\');
 
-    for (int i = 1; i < n; ++i)
-    {
-        do
+        if (i == n)
         {
-            s = e + 4;
-            e = str.find("'", s);
-            if (e == std::string::npos)
-            {
-                return false;
-            }
+            return true;
         }
-        while (str[e - 1] == '\\');
+
+        if (str.compare(next, 2, ", ") != 0)                // no more values
+        {
+            return false;
+        }
+        pos = next + 2;
     }
-    return true;
 }
 
 /**
@@ -246,6 +269,15 @@ bool changenth(std::string& str, int n, const char* with, bool insert = false, b
     {
         return true;                                         // not an error
     }
+    if (str[s - 1] != '\'')                                 // NULL, has no quotes to keep
+    {
+        if (!nonzero)
+        {
+            str.replace(s, e - s, "'" + std::string(with) + "'");
+        }
+        return true;
+    }
+
     if (!insert)
     {
         str.replace(s, e - s, with);
@@ -269,6 +301,11 @@ std::string getnth(std::string& str, int n)
 {
     std::string::size_type s, e;
     if (!findnth(str, n, s, e))
+    {
+        return "";
+    }
+
+    if (str[s - 1] != '\'')                                 // NULL
     {
         return "";
     }
@@ -516,7 +553,7 @@ void PlayerDumpWriter::DumpTableContent(std::string& dump, uint32 guid, char con
         case DTT_ITEM_LOOT: fieldname = "guid";      guids = &items; break;
         case DTT_PET:       fieldname = "owner";                     break;
         case DTT_PET_TABLE: fieldname = "guid";      guids = &pets;  break;
-        case DTT_PET_DECL:  fieldname = "id";                        break;
+        case DTT_PET_DECL:  fieldname = "owner";                     break;
         case DTT_MAIL:      fieldname = "receiver";                  break;
         case DTT_MAIL_ITEM: fieldname = "mail_id";   guids = &mails; break;
         default:            fieldname = "guid";                      break;
@@ -535,6 +572,25 @@ void PlayerDumpWriter::DumpTableContent(std::string& dump, uint32 guid, char con
         guids_itr = guids->begin();
     }
 
+    // fetch table columns
+    QueryNamedResult* resNames = CharacterDatabase.PQueryNamed("SELECT * FROM `%s` LIMIT 1", tableFrom);
+    if (!resNames)
+    {
+        return;                                              // table is empty
+    }
+
+    std::string tableColumnNamesStr;
+    QueryFieldNames const& namesMap = resNames->GetFieldNames();
+    for (QueryFieldNames::const_iterator itr = namesMap.begin(); itr != namesMap.end(); ++itr)
+    {
+        if (!tableColumnNamesStr.empty())
+        {
+            tableColumnNamesStr += ",";
+        }
+        tableColumnNamesStr += "`" + *itr + "`";
+    }
+    delete resNames;
+
     do
     {
         std::string wherestr;
@@ -548,35 +604,12 @@ void PlayerDumpWriter::DumpTableContent(std::string& dump, uint32 guid, char con
             wherestr = GenerateWhereStr(fieldname, guid);
         }
 
-        // fetch table columns
-        std::string tableColumnNamesStr = "";
-        QueryNamedResult* resNames = CharacterDatabase.PQueryNamed("SELECT * FROM `%s` LIMIT 1", tableFrom);
-        if (!resNames)
-        {
-            return;
-        }
-        // There will be a result since if not the code does not hit lines before... so no check needed
-        QueryFieldNames const& namesMap = resNames->GetFieldNames();
-
-        for (QueryFieldNames::const_iterator itr = namesMap.begin(); itr != namesMap.end(); ++itr)
-        {
-            tableColumnNamesStr += "`" + *itr  +"`,";
-        }
-        // remove last character of tableColumnNamesStr = ","
-        tableColumnNamesStr.pop_back();
-
-        // Create a non-const copy of namesMap to clear it
-        QueryFieldNames nonConstNamesMap = namesMap;
-        nonConstNamesMap.clear(); // Clear the contents of the vector
-
         // fetch results of the table
         QueryResult* result = CharacterDatabase.PQuery("SELECT %s FROM `%s` WHERE %s", tableColumnNamesStr.c_str(), tableFrom, wherestr.c_str());
         if (!result)
         {
-            return;
+            continue;                                        // the next guids may still have rows
         }
-
-
 
         do
         {
@@ -674,6 +707,30 @@ DumpReturn PlayerDumpWriter::WriteDump(const std::string& file, uint32 guid)
 }
 
 // Reading - High-level functions
+/**
+ * @brief Reads one whole line of a dump file, whatever its length.
+ *
+ * @param fin The dump file.
+ * @param line Output: the line, with its line ending.
+ * @return true if something was read, false at the end of the file or on a read error.
+ */
+static bool ReadDumpLine(FILE* fin, std::string& line)
+{
+    char buf[4096];
+    line.clear();
+
+    while (fgets(buf, sizeof(buf), fin))
+    {
+        line += buf;
+        if (line[line.size() - 1] == '\n')
+        {
+            break;
+        }
+    }
+
+    return !line.empty();
+}
+
 #define ROLLBACK(DR) {CharacterDatabase.RollbackTransaction(); fclose(fin); return (DR);}
 
 /**
@@ -756,26 +813,15 @@ DumpReturn PlayerDumpReader::LoadDump(const std::string& file, uint32 account, s
     std::map<uint32, uint32> items;
     std::map<uint32, uint32> mails;
     std::map<uint32, uint32> eqsets;
-    char buf[32000] = "";
+    std::string line;
 
     typedef std::map<uint32, uint32> PetIds;                // old->new petid relation
     typedef PetIds::value_type PetIdsPair;
     PetIds petids;
 
     CharacterDatabase.BeginTransaction();
-    while (!feof(fin))
+    while (ReadDumpLine(fin, line))
     {
-        if (!fgets(buf, 32000, fin))
-        {
-            if (feof(fin))
-            {
-                break;
-            }
-            ROLLBACK(DUMP_FILE_BROKEN);
-        }
-
-        std::string line; line.assign(buf);
-
         // skip empty strings
         size_t nw_pos = line.find_first_not_of(" \t\n\r\7");
         if (nw_pos == std::string::npos)
@@ -881,6 +927,11 @@ DumpReturn PlayerDumpReader::LoadDump(const std::string& file, uint32 account, s
                     ROLLBACK(DUMP_FILE_BROKEN);
                 }
 
+                if (!changenth(line, 20, "0"))              // characters.online, set if dumped while in game
+                {
+                    ROLLBACK(DUMP_FILE_BROKEN);
+                }
+
                 if (name.empty())
                 {
                     // check if the original name already exists
@@ -910,6 +961,21 @@ DumpReturn PlayerDumpReader::LoadDump(const std::string& file, uint32 account, s
                     nameInvalidated = true;
                 }
 
+                break;
+            }
+            case DTT_TICKET:
+            {
+                std::string::size_type s, e;
+                if (!findnth(line, 1, s, e) || line[s - 1] != '\'')
+                {
+                    ROLLBACK(DUMP_FILE_BROKEN);
+                }
+                line.replace(s - 1, e - s + 2, "NULL");     // character_ticket.ticket_id, new id from the DB
+
+                if (!changenth(line, 2, newguid))           // character_ticket.guid update
+                {
+                    ROLLBACK(DUMP_FILE_BROKEN);
+                }
                 break;
             }
             case DTT_INVENTORY:
@@ -1098,7 +1164,7 @@ DumpReturn PlayerDumpReader::LoadDump(const std::string& file, uint32 account, s
                 }
                 for (int i = 0; i < 19; ++i)                // character_equipmentsets.item0..item18
                 {
-                    if (!changeGuid(line, 6 + i, items, sObjectMgr.m_ItemGuids.GetNextAfterMaxUsed()))
+                    if (!changeGuid(line, 7 + i, items, sObjectMgr.m_ItemGuids.GetNextAfterMaxUsed(), true))
                     {
                         ROLLBACK(DUMP_FILE_BROKEN);
                     }
@@ -1116,7 +1182,19 @@ DumpReturn PlayerDumpReader::LoadDump(const std::string& file, uint32 account, s
         }
     }
 
-    CharacterDatabase.CommitTransaction();
+    if (ferror(fin))
+    {
+        ROLLBACK(DUMP_FILE_BROKEN);
+    }
+
+    fclose(fin);
+
+    // The queries above were only queued: whether the DB accepted them is known here
+    if (!CharacterDatabase.CommitTransactionChecked())
+    {
+        sLog.outError("LoadPlayerDump: DB rejected the dump '%s', nothing has been loaded (see the SQL error above)", file.c_str());
+        return DUMP_DB_ERROR;
+    }
 
     // FIXME: current code with post-updating guids not safe for future per-map threads
     sObjectMgr.m_ItemGuids.Set(sObjectMgr.m_ItemGuids.GetNextAfterMaxUsed() + items.size());
@@ -1127,8 +1205,6 @@ DumpReturn PlayerDumpReader::LoadDump(const std::string& file, uint32 account, s
     {
         sObjectMgr.m_CharGuids.Set(sObjectMgr.m_CharGuids.GetNextAfterMaxUsed() + 1);
     }
-
-    fclose(fin);
 
     return DUMP_SUCCESS;
 }
