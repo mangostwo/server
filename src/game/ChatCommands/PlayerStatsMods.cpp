@@ -51,8 +51,15 @@ bool ChatHandler::HandleModifyHPCommand(char* args)
         return false;
     }
 
-    int32 hp = atoi(args);
-    int32 hpm = atoi(args);
+    // the maximum is optional and follows the value when it is not given
+    int32 hp;
+    int32 hpm;
+    if (!ExtractInt32(&args, hp) || !ExtractOptInt32(&args, hpm, hp))
+    {
+        SendSysMessage(LANG_BAD_VALUE);
+        SetSentErrorMessage(true);
+        return false;
+    }
 
     if (hp <= 0 || hpm <= 0 || hpm < hp)
     {
@@ -100,8 +107,15 @@ bool ChatHandler::HandleModifyManaCommand(char* args)
         return false;
     }
 
-    int32 mana = atoi(args);
-    int32 manam = atoi(args);
+    // the maximum is optional and follows the value when it is not given
+    int32 mana;
+    int32 manam;
+    if (!ExtractInt32(&args, mana) || !ExtractOptInt32(&args, manam, mana))
+    {
+        SendSysMessage(LANG_BAD_VALUE);
+        SetSentErrorMessage(true);
+        return false;
+    }
 
     if (mana <= 0 || manam <= 0 || manam < mana)
     {
@@ -149,8 +163,18 @@ bool ChatHandler::HandleModifyEnergyCommand(char* args)
         return false;
     }
 
-    int32 energy = atoi(args) * 10;
-    int32 energym = atoi(args) * 10;
+    // the maximum is optional and follows the value when it is not given
+    int32 energy;
+    int32 energym;
+    if (!ExtractInt32(&args, energy) || !ExtractOptInt32(&args, energym, energy))
+    {
+        SendSysMessage(LANG_BAD_VALUE);
+        SetSentErrorMessage(true);
+        return false;
+    }
+
+    energy *= 10;
+    energym *= 10;
 
     if (energy <= 0 || energym <= 0 || energym < energy)
     {
@@ -200,8 +224,18 @@ bool ChatHandler::HandleModifyRageCommand(char* args)
         return false;
     }
 
-    int32 rage = atoi(args) * 10;
-    int32 ragem = atoi(args) * 10;
+    // the maximum is optional and follows the value when it is not given
+    int32 rage;
+    int32 ragem;
+    if (!ExtractInt32(&args, rage) || !ExtractOptInt32(&args, ragem, rage))
+    {
+        SendSysMessage(LANG_BAD_VALUE);
+        SetSentErrorMessage(true);
+        return false;
+    }
+
+    rage *= 10;
+    ragem *= 10;
 
     if (rage <= 0 || ragem <= 0 || ragem < rage)
     {
@@ -244,8 +278,18 @@ bool ChatHandler::HandleModifyRunicPowerCommand(char* args)
         return false;
     }
 
-    int32 rune = atoi(args) * 10;
-    int32 runem = atoi(args) * 10;
+    // the maximum is optional and follows the value when it is not given
+    int32 rune;
+    int32 runem;
+    if (!ExtractInt32(&args, rune) || !ExtractOptInt32(&args, runem, rune))
+    {
+        SendSysMessage(LANG_BAD_VALUE);
+        SetSentErrorMessage(true);
+        return false;
+    }
+
+    rune *= 10;
+    runem *= 10;
 
     if (rune <= 0 || runem <= 0 || runem < rune)
     {
@@ -259,6 +303,12 @@ bool ChatHandler::HandleModifyRunicPowerCommand(char* args)
     {
         SendSysMessage(LANG_NO_CHAR_SELECTED);
         SetSentErrorMessage(true);
+        return false;
+    }
+
+    // check online security
+    if (HasLowerSecurity(chr))
+    {
         return false;
     }
 
@@ -311,6 +361,7 @@ bool ChatHandler::HandleModifyTalentCommand(char* args)
 
         ((Player*)target)->SetFreeTalentPoints(tp);
         ((Player*)target)->SendTalentsInfoData(false);
+        PSendSysMessage("Free talent points of %s set to %i.", GetNameLink((Player*)target).c_str(), tp);
         return true;
     }
     else if (((Creature*)target)->IsPet())
@@ -326,6 +377,7 @@ bool ChatHandler::HandleModifyTalentCommand(char* args)
 
             ((Pet*)target)->SetFreeTalentPoints(tp);
             ((Player*)owner)->SendTalentsInfoData(true);
+            PSendSysMessage("Free talent points of the pet of %s set to %i.", GetNameLink((Player*)owner).c_str(), tp);
             return true;
         }
     }
@@ -1242,6 +1294,12 @@ bool ChatHandler::HandleModifyArenaCommand(char* args)
     {
         SendSysMessage(LANG_PLAYER_NOT_FOUND);
         SetSentErrorMessage(true);
+        return false;
+    }
+
+    // check online security
+    if (HasLowerSecurity(target))
+    {
         return false;
     }
 

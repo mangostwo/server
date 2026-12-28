@@ -259,6 +259,12 @@ bool ChatHandler::HandleAchievementCriteriaAddCommand(char* args)
     else
     {
         target = getSelectedPlayer();
+        if (!target)
+        {
+            SendSysMessage(LANG_NO_CHAR_SELECTED);
+            SetSentErrorMessage(true);
+            return false;
+        }
     }
 
     AchievementCriteriaEntry const* criEntry = sAchievementCriteriaStore.LookupEntry(criId);
@@ -338,6 +344,12 @@ bool ChatHandler::HandleAchievementCriteriaRemoveCommand(char* args)
     else
     {
         target = getSelectedPlayer();
+        if (!target)
+        {
+            SendSysMessage(LANG_NO_CHAR_SELECTED);
+            SetSentErrorMessage(true);
+            return false;
+        }
     }
 
     AchievementCriteriaEntry const* criEntry = sAchievementCriteriaStore.LookupEntry(criId);
